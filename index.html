@@ -72,6 +72,30 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--bg);borde
 .empty{text-align:center;color:var(--muted);padding:26px 10px;font-size:14px}
 .src{margin-top:22px;font-size:12px;color:var(--muted)}
 .sum{font-size:12.5px;color:var(--muted);margin-top:6px}
+.seg{display:flex;flex:none;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{font:inherit;font-size:13px;font-weight:600;border:0;background:var(--surface);color:var(--muted);padding:6px 13px;cursor:pointer}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.md{font-size:15px;line-height:1.75;word-break:break-word;overflow-wrap:anywhere}
+.md>*:first-child{margin-top:0}
+.md>*:last-child{margin-bottom:0}
+.md h1{font-size:20px;line-height:1.35;margin:1.2em 0 .5em}
+.md h2{font-size:17px;line-height:1.4;margin:1.5em 0 .5em;padding-top:.9em;border-top:1px solid var(--line)}
+.md h1+h2{border-top:0;padding-top:0}
+.md h3{font-size:15.5px;margin:1.2em 0 .4em}
+.md p{margin:.6em 0}
+.md ul,.md ol{margin:.6em 0;padding-left:1.3em}
+.md li{margin:.25em 0}
+.md li>ul,.md li>ol{margin:.2em 0}
+.md strong{font-weight:700}
+.md code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;background:var(--accent-soft);border-radius:5px;padding:.1em .35em}
+.md pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto}
+.md pre code{background:none;padding:0}
+.md blockquote{margin:.8em 0;padding:.1em 0 .1em 12px;border-left:3px solid var(--accent);color:var(--muted)}
+.md hr{border:0;border-top:1px solid var(--line);margin:1.4em 0}
+.md a{color:var(--accent)}
+.md table{border-collapse:collapse;display:block;overflow-x:auto;margin:.8em 0;font-size:14px}
+.md th,.md td{border:1px solid var(--line);padding:6px 10px;text-align:left}
+.md th{background:var(--accent-soft)}
 </style>
 </head>
 <body>
@@ -90,6 +114,8 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--bg);borde
 </div>
 <div class="status" id="status">자동 저장</div>
 
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.0/dist/purify.min.js"></script>
 <script>
 const KEY='onething-worksheet-v1';
 const blank=()=>({goals:[''],tasks:[''],hours:6,bedtime:'23:00',limits:[''],oneThing:'',aiResult:'',actions:[],logs:[],daily:{},review:'',timer:null,updatedAt:0});
@@ -200,6 +226,37 @@ ${lim.join('\n')}
 단순한 시간 분배나 멀티태스킹은 제외해 줘. 통합할 수 없는 행동은 억지로 통합하지 마.
 시간, 에너지, 행동의 수는 최소화하고 목표 달성 효과와 지속 가능성은 최대화하는 것이 최적화의 기준이야.`}
 
+/* AI 답변: 마크다운으로 보기 / 편집 */
+let aiEdit=false;
+function mdInto(el,text){
+  try{
+    if(window.marked&&window.DOMPurify){
+      el.innerHTML=DOMPurify.sanitize(marked.parse(text,{gfm:true,breaks:true}));
+      el.querySelectorAll('a').forEach(a=>{a.setAttribute('target','_blank');a.setAttribute('rel','noopener noreferrer')});
+      return}
+  }catch(e){}
+  el.style.whiteSpace='pre-wrap';el.textContent=text}
+function aiCard(){
+  const card=h('div',{class:'card'});
+  const draw=(focus)=>{
+    card.replaceChildren();
+    const edit=aiEdit||!S.aiResult.trim();
+    card.append(
+      h('div',{class:'row',style:'justify-content:space-between;margin-bottom:4px'},
+        h('h2',{style:'margin:0'},'AI가 알려준 결과'),
+        h('div',{class:'seg',role:'group','aria-label':'보기 방식'},
+          h('button',{type:'button',class:edit?'':'on','aria-pressed':String(!edit),onclick:()=>{aiEdit=false;draw()}},'보기'),
+          h('button',{type:'button',class:edit?'on':'','aria-pressed':String(edit),onclick:()=>{aiEdit=true;draw(true)}},'편집'))),
+      h('p',{class:'hint'},edit?'AI 답변을 붙여넣으세요. 마크다운 그대로 붙여넣으면 보기에서 예쁘게 나와요.':'아래 내용을 보고 원씽과 핵심 행동을 옮겨 적어요. 고치려면 편집을 누르세요.'));
+    if(edit){
+      const ta=h('textarea',{id:'aiResult',placeholder:'AI 답변 붙여넣기',oninput:e=>{S.aiResult=e.target.value;save()}},S.aiResult);
+      card.append(ta);
+      if(focus){fit(ta);ta.focus()}
+    }else{
+      const md=h('div',{class:'md',id:'aiMd'});mdInto(md,S.aiResult);card.append(md)}
+  };
+  draw();return card}
+
 function renderStep2(){
   const r=$('#p2');r.replaceChildren();
   const pre=h('pre',{class:'prompt',id:'promptText'},buildPrompt());
@@ -211,9 +268,7 @@ function renderStep2(){
     h('div',{class:'card'},h('h2',{},'AI에게 원씽 찾아달라고 하기'),
       h('p',{class:'hint'},'STEP 1에 적은 내용으로 만든 프롬프트예요. 복사해서 AI에게 붙여넣으세요.'),
       pre,h('div',{class:'row'},copy,msg)),
-    h('div',{class:'card'},h('h2',{},'AI가 알려준 결과'),
-      h('p',{class:'hint'},'답변을 붙여넣어 보관하고, 아래에 원씽과 핵심 행동을 옮겨 적어요.'),
-      h('textarea',{id:'aiResult',placeholder:'AI 답변 붙여넣기',oninput:e=>{S.aiResult=e.target.value;save()}},S.aiResult)),
+    aiCard(),
     h('div',{class:'card'},h('h2',{},'나의 원씽'),
       h('p',{class:'hint'},'여러 목표를 한 번에 움직이는 행동 하나.'),
       h('input',{type:'text',id:'oneThing',value:S.oneThing,placeholder:'예: 매일 영어 원서 한 챕터를 읽고 릴스로 정리하기',oninput:e=>{S.oneThing=e.target.value;save()}})),
