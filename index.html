@@ -72,6 +72,13 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--bg);borde
 .empty{text-align:center;color:var(--muted);padding:26px 10px;font-size:14px}
 .src{margin-top:22px;font-size:12px;color:var(--muted)}
 .sum{font-size:12.5px;color:var(--muted);margin-top:6px}
+.acct{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:14px}
+.acct .hint{margin:8px 0 0;font-size:12.5px}
+.hint.warn{color:var(--warn)}
+.btn.sm{padding:6px 11px;font-size:13px}
+.btn.danger{color:var(--warn)}
+.btn[disabled]{opacity:.5;cursor:default}
+.who{font-size:13px;color:var(--muted);overflow-wrap:anywhere;flex:1;min-width:0}
 .seg{display:flex;flex:none;border:1px solid var(--line);border-radius:9px;overflow:hidden}
 .seg button{font:inherit;font-size:13px;font-weight:600;border:0;background:var(--surface);color:var(--muted);padding:6px 13px;cursor:pointer}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
@@ -104,13 +111,14 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--bg);borde
     <h1>원씽 설계 워크시트</h1>
     <p>머릿속을 꺼내 적고, AI와 원씽을 찾고, 타이머로 실행하며 다듬어 보세요.</p>
   </header>
+  <div class="acct" id="acct"></div>
   <div class="tabs" role="tablist" id="tabs"></div>
   <main>
     <section id="p1" role="tabpanel"></section>
     <section id="p2" role="tabpanel" hidden></section>
     <section id="p3" role="tabpanel" hidden></section>
   </main>
-  <p class="src">구조: jinri.o0 인스타그램 게시물(12월 1일)의 3단계 방법을 따라 만든 워크시트예요.</p>
+  <p class="src">구조: jinri.o0 인스타그램 게시물(12월 1일)의 3단계 방법을 따라 만든 워크시트예요.<br>로그인하면 입력한 목표와 기록이 Google Firebase에 저장되고, 로그인한 본인 계정으로만 앱에서 접근할 수 있어요. 로그인하지 않으면 이 기기에만 저장돼요. 언제든 "기록 모두 삭제"로 지울 수 있어요.</p>
 </div>
 <div class="status" id="status">자동 저장</div>
 
@@ -145,14 +153,18 @@ function h(tag,props={},...kids){
   return e}
 
 function setStatus(t){$('#status').textContent=t}
+function pushRemote(){
+  if(!remote){setStatus('이 기기에 저장됨');return}
+  setStatus('저장 중…');
+  remote.set(JSON.parse(JSON.stringify(S))).then(()=>setStatus('계정에 저장됨')).catch(()=>setStatus('계정 저장 실패 · 이 기기에는 저장됨'))}
 function save(){
   S.updatedAt=Date.now();
   try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
   clearTimeout(saveTimer);
-  saveTimer=setTimeout(()=>{
-    if(remote){remote.set(JSON.parse(JSON.stringify(S))).then(()=>setStatus('계정에 저장됨')).catch(()=>setStatus('이 기기에 저장됨'))}
-    else setStatus('이 기기에 저장됨')
-  },700)}
+  saveTimer=setTimeout(()=>{saveTimer=null;pushRemote()},3000)}
+function flush(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null;pushRemote()}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+window.addEventListener('pagehide',flush);
 
 /* 문자열 목록 편집기 */
 function listEditor(key,placeholder,addLabel){
@@ -371,24 +383,107 @@ window.addEventListener('resize',fitAll);
 renderTabs();renderStep1();$('#p1').hidden=false;
 if(S.timer)go(2);
 
-/* 계정 저장 (사용 가능할 때만) */
-(async()=>{
-  try{
-    if(!window.claude||!claude.use)return;
-    const user=await claude.use('user'),db=await claude.use('db');
-    if(!user||!db)return;
-    const id=await user.id();
-    const ref=db.doc('data/users/'+id+'/worksheet');
-    const snap=await ref.get();
-    remote=ref;
-    if(snap.exists){
-      const d=JSON.parse(JSON.stringify(snap.data()));
-      if((d.updatedAt||0)>S.updatedAt){S=Object.assign(blank(),d);go(tab)}
-      else if(S.updatedAt>d.updatedAt)ref.set(JSON.parse(JSON.stringify(S)));
-    }else if(S.updatedAt>0){ref.set(JSON.parse(JSON.stringify(S)))}
-    setStatus('계정에 저장됨');
-  }catch(e){}
-})();
+/* ---- 계정 · 백업 ---- */
+let user=null,acctMsg='';
+const hasContent=x=>clean(x.goals).length||clean(x.tasks).length||clean(x.limits).length||x.actions.length||x.logs.length||(x.aiResult||'').trim()||(x.oneThing||'').trim();
+const inApp=/Instagram|FBAN|FBAV|KAKAOTALK|NAVER\(inapp|Line\//i.test(navigator.userAgent);
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+
+function renderAcct(){
+  const a=$('#acct');a.replaceChildren();
+  const row=h('div',{class:'row',style:'flex-wrap:wrap;margin:0'});
+  if(user){
+    row.append(h('span',{class:'who'},user.email||user.name||'로그인됨'),
+      h('button',{class:'btn sm',type:'button',onclick:()=>window.AppAuth&&AppAuth.out()},'로그아웃'));
+  }else{
+    row.append(h('button',{class:'btn primary sm',type:'button',disabled:!window.AppAuth,onclick:()=>AppAuth.in()},'구글로 로그인'));
+  }
+  a.append(row);
+  a.append(h('p',{class:'hint'},user?'기록이 계정에 저장돼요. 다른 기기에서 같은 계정으로 로그인하면 이어서 쓸 수 있어요.':'로그인하면 기록이 기기 사이에 이어져요. 로그인하지 않아도 이 기기에서 쓸 수 있어요.'));
+  if(!user&&inApp)a.append(h('p',{class:'hint warn'},'지금은 인스타그램·카카오톡 같은 앱 안의 브라우저라서 구글 로그인이 막힐 수 있어요. 오른쪽 위 ⋯ 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요.'));
+  if(acctMsg)a.append(h('p',{class:'hint warn'},acctMsg));
+  const file=h('input',{type:'file',accept:'application/json,.json',hidden:true,id:'importFile',onchange:e=>{
+    const f=e.target.files[0];e.target.value='';if(!f)return;
+    const rd=new FileReader();
+    rd.onload=()=>{try{
+      const o=JSON.parse(rd.result);
+      if(!o||typeof o!=='object'||!Array.isArray(o.goals)||!Array.isArray(o.actions))throw 0;
+      if(!confirm('백업 파일의 내용으로 지금 기록을 바꿀까요?\n지금 기록은 사라져요.'))return;
+      S=Object.assign(blank(),o);S.timer=null;save();go(tab);acctMsg='';renderAcct();
+    }catch(err){acctMsg='백업 파일을 읽지 못했어요. 이 워크시트에서 내려받은 .json 파일인지 확인해 주세요.';renderAcct()}};
+    rd.readAsText(f)}});
+  a.append(h('div',{class:'row',style:'flex-wrap:wrap;margin:10px 0 0'},
+    h('button',{class:'btn sm',type:'button',onclick:()=>{
+      const blob=new Blob([JSON.stringify(S,null,2)],{type:'application/json'});
+      const u=URL.createObjectURL(blob);
+      const l=h('a',{href:u,download:'onething-backup-'+today()+'.json'});document.body.append(l);l.click();l.remove();
+      setTimeout(()=>URL.revokeObjectURL(u),2000)}},'백업 내려받기'),
+    h('button',{class:'btn sm',type:'button',onclick:()=>file.click()},'백업 불러오기'),
+    h('button',{class:'btn sm danger',type:'button',onclick:wipe},'기록 모두 삭제'),file));
+}
+
+async function wipe(){
+  if(!confirm((user?'계정에 저장된 기록과 이 기기의 기록을 모두 삭제할까요?':'이 기기의 기록을 모두 삭제할까요?')+'\n되돌릴 수 없어요. 필요하면 먼저 백업을 내려받으세요.'))return;
+  try{if(remote&&remote.del)await remote.del()}
+  catch(e){acctMsg='계정 기록을 지우지 못했어요. 잠시 뒤 다시 시도해 주세요.';renderAcct();return}
+  clearTimeout(saveTimer);saveTimer=null;
+  S=blank();try{localStorage.removeItem(KEY)}catch(e){}
+  acctMsg='';go(0);renderAcct();setStatus('삭제했어요')}
+
+window.App={
+  authReady(){renderAcct()},
+  fail(msg){acctMsg=msg;renderAcct()},
+  attach(u,r,d){
+    user=u;remote=r;acctMsg='';
+    if(d){
+      const cloud=Object.assign(blank(),d);
+      if(!hasContent(S)){S=cloud;saveLocal();go(tab)}
+      else if((cloud.updatedAt||0)!==S.updatedAt){
+        if(confirm('이 기기에 적은 내용이 있고, 계정에 저장된 기록과 달라요.\n\n확인: 계정에 저장된 기록을 불러와요 (이 기기 내용은 바뀌어요)\n취소: 이 기기 내용을 선택해요')){S=cloud;saveLocal();go(tab)}
+        else if(confirm('이 기기 내용으로 계정에 저장된 기록을 덮어쓸까요?\n계정에 있던 기록은 사라져요.'))pushRemote();
+        else{S=cloud;saveLocal();go(tab)}
+      }
+    }else if(hasContent(S))pushRemote();
+    setStatus('계정에 저장됨');renderAcct()},
+  detach(){user=null;remote=null;setStatus('이 기기에 저장됨');renderAcct()}
+};
+renderAcct();
+</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,doc,getDoc,setDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+const firebaseConfig={
+  apiKey:"AIzaSyBdIlK_FRXzM9tcDiYlhCzre7MahxnVsZQ",
+  authDomain:"onething-worksheet.firebaseapp.com",
+  projectId:"onething-worksheet",
+  storageBucket:"onething-worksheet.firebasestorage.app",
+  messagingSenderId:"74132371986",
+  appId:"1:74132371986:web:3ff4c5f3e7cf329b9936cb",
+  measurementId:"G-TCLKNY41L5"
+};
+try{
+  const app=initializeApp(firebaseConfig);
+  const auth=getAuth(app),db=getFirestore(app);
+  window.AppAuth={
+    in:async()=>{
+      try{await signInWithPopup(auth,new GoogleAuthProvider())}
+      catch(e){
+        if(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request')return;
+        window.App.fail(e.code==='auth/popup-blocked'?'로그인 창이 막혔어요. 브라우저의 팝업 차단을 풀고 다시 눌러 주세요.':e.code==='auth/unauthorized-domain'?'이 주소는 아직 로그인이 허용되지 않았어요. 운영자 설정이 필요해요.':'로그인하지 못했어요. 잠시 뒤 다시 시도하거나 다른 브라우저로 열어 주세요.')}},
+    out:()=>signOut(auth)
+  };
+  onAuthStateChanged(auth,async u=>{
+    if(!u){window.App.detach();return}
+    try{
+      const ref=doc(db,'users',u.uid);
+      const snap=await getDoc(ref);
+      window.App.attach({name:u.displayName,email:u.email},{set:d=>setDoc(ref,d),del:()=>deleteDoc(ref)},snap.exists()?snap.data():null);
+    }catch(e){window.App.fail('계정 기록을 불러오지 못했어요. 잠시 뒤 새로고침해 주세요.')}
+  });
+}catch(e){window.App.fail('로그인 기능을 불러오지 못했어요. 이 기기에서는 계속 쓸 수 있어요.')}
+window.App.authReady();
 </script>
 </body>
 </html>
