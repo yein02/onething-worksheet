@@ -40,7 +40,7 @@ h3{font-size:15px;margin:0 0 2px}
 .row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .row>*{min-width:0}
 input[type=text],input[type=number],input[type=time],textarea{width:100%;font:inherit;font-size:15px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
-textarea{resize:vertical;min-height:84px}
+textarea{resize:none;overflow:hidden;min-height:84px}
 input::placeholder,textarea::placeholder{color:var(--muted);opacity:.8}
 .btn{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:9px;padding:8px 13px;cursor:pointer}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
@@ -151,7 +151,7 @@ function go(i){
   tab=i;renderTabs();
   [renderStep1,renderStep2,renderStep3][i]();
   ['#p1','#p2','#p3'].forEach((s,j)=>{$(s).hidden=j!==i});
-  window.scrollTo(0,0)}
+  fitAll();window.scrollTo(0,0)}
 
 /* STEP 1 */
 function renderStep1(){
@@ -299,12 +299,19 @@ function renderStep3(){
       h('p',{class:'hint'},'쌓인 기록을 보고 행동의 개수, 방법, 빈도를 어떻게 바꿀지 적어요. 예상 시간이 계속 어긋나는 행동부터 봐요.'),
       h('textarea',{id:'review',placeholder:'예: 영어 공부는 30분이 아니라 20분이 적당함. 릴스 제작은 주 3회로 줄이기.',oninput:e=>{S.review=e.target.value;save()}},S.review)));
   }
+  fitAll();
   if(S.timer){tick=setInterval(()=>{
     const el=document.querySelector('[data-clock]');if(!el||!S.timer){clearInterval(tick);return}
     el.textContent=clock(Math.floor((Date.now()-S.timer.start)/1000));
     const b=document.querySelector('[data-sec="'+S.timer.id+'"]');if(b)b.textContent=fmtDur(secondsFor(today(),S.timer.id));
   },1000)}
 }
+
+/* 글이 길어지면 입력칸이 함께 늘어나요 */
+function fit(el){el.style.height='auto';el.style.height=(el.scrollHeight+2)+'px'}
+function fitAll(){document.querySelectorAll('textarea').forEach(fit)}
+document.addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA')fit(e.target)});
+window.addEventListener('resize',fitAll);
 
 renderTabs();renderStep1();$('#p1').hidden=false;
 if(S.timer)go(2);
