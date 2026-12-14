@@ -75,6 +75,11 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--bg);borde
 .acct{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:14px}
 .acct .hint{margin:8px 0 0;font-size:12.5px}
 .hint.warn{color:var(--warn)}
+.banner{background:var(--accent-soft);border:1px solid var(--accent);border-radius:12px;padding:12px 14px;margin-top:14px;font-size:13.5px}
+.banner b{font-size:14px}
+.banner p{margin:6px 0}
+.banner ol{margin:6px 0 10px;padding-left:1.2em}
+.banner li{margin:2px 0}
 .btn.sm{padding:6px 11px;font-size:13px}
 .btn.danger{color:var(--warn)}
 .btn[disabled]{opacity:.5;cursor:default}
@@ -111,6 +116,7 @@ pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--bg);borde
     <h1>원씽 설계 워크시트</h1>
     <p>머릿속을 꺼내 적고, AI와 원씽을 찾고, 타이머로 실행하며 다듬어 보세요.</p>
   </header>
+  <div class="banner" id="inapp" hidden></div>
   <div class="acct" id="acct"></div>
   <div class="tabs" role="tablist" id="tabs"></div>
   <main>
@@ -400,7 +406,6 @@ function renderAcct(){
   }
   a.append(row);
   a.append(h('p',{class:'hint'},user?'기록이 계정에 저장돼요. 다른 기기에서 같은 계정으로 로그인하면 이어서 쓸 수 있어요.':'로그인하면 기록이 기기 사이에 이어져요. 로그인하지 않아도 이 기기에서 쓸 수 있어요.'));
-  if(!user&&inApp)a.append(h('p',{class:'hint warn'},'지금은 인스타그램·카카오톡 같은 앱 안의 브라우저라서 구글 로그인이 막힐 수 있어요. 오른쪽 위 ⋯ 메뉴에서 "다른 브라우저로 열기"를 눌러 주세요.'));
   if(acctMsg)a.append(h('p',{class:'hint warn'},acctMsg));
   const file=h('input',{type:'file',accept:'application/json,.json',hidden:true,id:'importFile',onchange:e=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -447,7 +452,20 @@ window.App={
     setStatus('계정에 저장됨');renderAcct()},
   detach(){user=null;remote=null;setStatus('이 기기에 저장됨');renderAcct()}
 };
-renderAcct();
+function renderInApp(){
+  const b=$('#inapp');
+  if(!inApp){b.hidden=true;return}
+  const note=h('span',{class:'hint',style:'margin:0 0 0 8px'},'');
+  b.hidden=false;b.replaceChildren(
+    h('b',{},'지금 인스타그램·카카오톡 안에서 열려 있어요'),
+    h('p',{},'이 화면에서는 구글 로그인이 막혀요. 로그인 없이도 쓸 수 있지만, 기록을 기기 사이에 이어 쓰려면 폰 브라우저에서 열어 주세요.'),
+    h('ol',{},
+      h('li',{},'화면 오른쪽 위(또는 아래)의 ⋯ 메뉴를 눌러요.'),
+      h('li',{},'아이폰은 "Safari에서 열기", 안드로이드는 "다른 브라우저로 열기"를 눌러요.')),
+    h('button',{class:'btn sm',type:'button',onclick:async()=>{
+      try{await navigator.clipboard.writeText(location.href.split('#')[0]);note.textContent='복사했어요. 브라우저 주소창에 붙여넣으세요.'}
+      catch(e){note.textContent='복사하지 못했어요. 위 방법으로 열어 주세요.'}}},'주소 복사'),note)}
+renderInApp();
 </script>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
